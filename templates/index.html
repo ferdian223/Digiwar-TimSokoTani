@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Deteksi Jumlah Orang - Kamera Langsung</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f0f2f5;
+        }
+        .container {
+            background-color: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #1a73e8;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .video-container {
+            position: relative;
+            width: 100%;
+            max-width: 1024px;
+            margin: 0 auto;
+            background-color: #000;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        #video {
+            width: 100%;
+            display: block;
+            transform: scaleX(-1); /* Mirror effect for webcam */
+        }
+        .counter-display {
+            text-align: center;
+            margin: 20px 0;
+            padding: 15px;
+            background-color: #e8f0fe;
+            border-radius: 8px;
+        }
+        .counter {
+            font-size: 3.5rem;
+            font-weight: bold;
+            color: #1a73e8;
+            margin: 10px 0;
+        }
+        .status {
+            font-size: 1.1rem;
+            color: #5f6368;
+            margin: 5px 0;
+        }
+        .info-panel {
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 20px;
+        }
+        .controls {
+            margin: 15px 0;
+            text-align: center;
+        }
+        button {
+            background-color: #1a73e8;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            cursor: pointer;
+            margin: 0 10px;
+            font-size: 1rem;
+            transition: all 0.3s;
+            min-width: 120px;
+        }
+        button:hover {
+            background-color: #1557b0;
+            transform: translateY(-2px);
+        }
+        button:active {
+            transform: translateY(0);
+        }
+        .status-indicator {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+        .status-active {
+            background-color: #34a853;
+        }
+        .status-inactive {
+            background-color: #ea4335;
+        }
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+        .info-item {
+            background-color: white;
+            padding: 12px;
+            border-radius: 6px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 Deteksi Jumlah Orang - Kamera Langsung</h1>
+        
+        <div class="video-container">
+            <img id="video" src="{{ url_for('video_feed') }}" alt="Kamera Langsung">
+        </div>
+
+        <div class="counter-display">
+            <div class="status">Jumlah orang terdeteksi:</div>
+            <div id="passenger-count" class="counter">0</div>
+            <div id="status-message" class="status">Mengaktifkan kamera...</div>
+        </div>
+
+        <div class="controls">
+            <button onclick="togglePause()" id="pauseBtn">⏸️ Jeda Deteksi</button>
+            <button onclick="location.reload()" id="refreshBtn">🔄 Muat Ulang</button>
+        </div>
+
+        <div class="info-panel">
+            <h3>📊 Informasi Deteksi</h3>
+            <div class="info-grid">
+                <div class="info-item">
+                    <div class="status">
+                        <span class="status-indicator" id="status-indicator"></span>
+                        <span id="detection-status">Memuat...</span>
+                    </div>
+                </div>
+                <div class="info-item">
+                    <div class="status">🕒 Terakhir diperbarui:</div>
+                    <div id="last-updated">-</div>
+                </div>
+                <div class="info-item">
+                    <div class="status">📷 Sumber:</div>
+                    <div>Kamera Webcam</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        var socket = io();
+        var isPaused = false;
+        
+        function updateLastUpdated() {
+            const now = new Date();
+            document.getElementById('last-updated').textContent = now.toLocaleTimeString();
+        }
+
+        function togglePause() {
+            isPaused = !isPaused;
+            const button = document.getElementById('pauseBtn');
+            button.textContent = isPaused ? '▶️ Lanjutkan Deteksi' : '⏸️ Jeda Deteksi';
+            socket.emit('toggle_pause', {paused: isPaused});
+        }
+
+        // Handle koneksi ke server
+        socket.on('connect', function() {
+            console.log('Terhubung ke server');
+            updateStatusIndicator(true);
+            updateLastUpdated();
+        });
+
+        // Update status indikator
+        function updateStatusIndicator(isActive) {
+            const indicator = document.getElementById('status-indicator');
+            const statusText = document.getElementById('detection-status');
+            
+            if (isActive) {
+                indicator.className = 'status-indicator status-active';
+                statusText.textContent = 'Sistem Aktif';
+            } else {
+                indicator.className = 'status-indicator status-inactive';
+                statusText.textContent = 'Sistem Tidak Aktif';
+            }
+        }
+
+        // Update jumlah penumpang
+        socket.on('update_passenger_count', function(data) {
+            document.getElementById('passenger-count').textContent = data.count;
+            const statusMsg = data.count > 0 ? 
+                `Terdeteksi ${data.count} orang` : 
+                'Tidak ada orang terdeteksi';
+            document.getElementById('status-message').textContent = statusMsg;
+            updateLastUpdated();
+        });
+
+        // Update status deteksi
+        socket.on('detection_status', function(status) {
+            const statusElement = document.getElementById('detection-status');
+            statusElement.textContent = status.message;
+            updateLastUpdated();
+        });
+
+        // Update gambar video
+        socket.on('video_frame', function(image_data) {
+            if (!isPaused) {
+                document.getElementById('video').src = 'data:image/jpeg;base64,' + image_data;
+                updateLastUpdated();
+            }
+        });
+
+        // Handle disconnect
+        socket.on('disconnect', function() {
+            updateStatusIndicator(false);
+            document.getElementById('status-message').textContent = 'Koneksi terputus, mencoba menyambung kembali...';
+        });
+
+        // Auto-reconnect if connection is lost
+        setInterval(function() {
+            if (!socket.connected) {
+                socket.connect();
+            }
+        }, 5000);
+    </script>
+</body>
+</html>
